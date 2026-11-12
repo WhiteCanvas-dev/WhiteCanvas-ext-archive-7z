@@ -1,24 +1,26 @@
 #!/usr/bin/env node
 /**
- * Extension / Skin のフォルダを .wce（ZIP）に固める。Node だけで動く（追加のパッケージ不要。Windows / macOS / Linux）。
+ * Packs a WhiteCanvas extension or skin folder into a .wce file (a ZIP archive).
+ * Needs only Node (no extra packages) and runs on Windows, macOS, and Linux.
  *
- *   node pack-wce.mjs [フォルダ] [--out <出力先>] [--expect-version <版>]
+ *   node pack-wce.mjs [folder] [--out <path>] [--expect-version <version>]
  *
- *   フォルダ           manifest.json のあるフォルダ（省略時はカレント）
- *   --out             出力先。フォルダを渡すとその中に <id>-<version>.wce、ファイル名を渡すとその名前で作る
- *                     （省略時はフォルダと同じ場所に <フォルダ名>.wce）
- *   --expect-version  manifest.json の version がこれと違えば失敗する（リリースのタグと合っているかの確認用。先頭の v は無視）
+ *   folder            The folder that contains manifest.json (default: the current folder)
+ *   --out             Where to write. A folder gets <id>-<version>.wce inside it; a path ending in .wce is used as is
+ *                     (default: <folder name>.wce next to the folder)
+ *   --expect-version  Fail unless manifest.json's version equals this (a leading "v" is ignored).
+ *                     The release workflow uses it to check that the tag matches the manifest
  *
- * 同じ中身なら、いつ・どこで作っても同じファイルになる（並びは名前順、日時は固定）。
- * 配るときに sha256 で照合できるようにするため。
+ * The same contents always produce the same file, wherever and whenever it is built
+ * (entries are sorted by name and timestamps are fixed), so a .wce can be verified by its SHA-256.
  *
- * このファイルは 1 つで完結していて、WhiteCanvas 本体のリポジトリ（scripts/）と、
- * Extension ごとのリポジトリ（.github/scripts/）で同じものを使う（T179）。
+ * This file is self-contained. Copy it as is into your repository as .github/scripts/pack-wce.mjs.
  *
- * 入れないもの:
- *   - target / node_modules / .git / .github / .gitattributes / .gitignore / .wceignore（どの階層でも）
- *   - *.wce（前に作ったもの）
- *   - フォルダ直下の .wceignore に書いた名前（1 行 1 つ。# でコメント。フォルダ名・ファイル名の一致）
+ * Left out of the .wce:
+ *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore (at any depth)
+ *   - *.wce (earlier builds)
+ *   - Names listed in .wceignore at the top of the folder (one per line, # for comments;
+ *     any folder or file with a matching name, at any depth)
  */
 
 import { createHash } from 'node:crypto'
@@ -27,7 +29,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
-// ビルドの産物・Git・CI の設定は Extension の中身ではない
+// Build output, Git and CI settings are not part of an extension
 const DEFAULT_EXCLUDE = new Set(['target', 'node_modules', '.git', '.github', '.gitattributes', '.gitignore', '.wceignore'])
 
 function loadWceIgnore(src) {
@@ -36,7 +38,7 @@ function loadWceIgnore(src) {
   return readFileSync(path, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
 }
 
-/** 固める対象のファイル（src からの相対パス。区切りは /。名前順） */
+/** Files to pack, as paths relative to src (separated by /), sorted by name */
 export function collectFiles(src) {
   const excludes = new Set([...DEFAULT_EXCLUDE, ...loadWceIgnore(src)])
   const out = []
@@ -49,11 +51,11 @@ export function collectFiles(src) {
     }
   }
   walk(src)
-  // ロケールに左右されない並び（どの環境でも同じ順になるように）
+  // Locale-independent order, so every environment produces the same sequence
   return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 }
 
-/** { パス: Buffer } を ZIP にする。日時は固定（1980-01-01）で、同じ中身なら同じバイト列になる */
+/** Builds a ZIP from [path, Buffer] pairs. Timestamps are fixed (1980-01-01), so the same contents give the same bytes */
 export function buildZip(entries) {
   const locals = []
   const centrals = []
@@ -61,14 +63,14 @@ export function buildZip(entries) {
   for (const [name, data] of entries) {
     const nameBuf = Buffer.from(name, 'utf8')
     const deflated = deflateRawSync(data, { level: 9 })
-    // 縮まないもの（画像など）はそのまま入れる
+    // Store files that don't shrink (images and the like) as they are
     const stored = deflated.length >= data.length
     const body = stored ? data : deflated
     const crc = crc32(data)
     const common = (buf, at) => {
-      buf.writeUInt16LE(0x0800, at) // ファイル名は UTF-8
+      buf.writeUInt16LE(0x0800, at) // file names are UTF-8
       buf.writeUInt16LE(stored ? 0 : 8, at + 2)
-      buf.writeUInt16LE(0, at + 4) // 時刻
+      buf.writeUInt16LE(0, at + 4) // time
       buf.writeUInt16LE(0x21, at + 6) // 1980-01-01
       buf.writeUInt32LE(crc, at + 8)
       buf.writeUInt32LE(body.length, at + 12)
@@ -100,20 +102,21 @@ export function buildZip(entries) {
 }
 
 /**
- * フォルダを .wce に固める。戻り値: { file, id, version, files, sha256, size }
- * out がフォルダなら <id>-<version>.wce、ファイル名ならその名前、無ければ <フォルダ名>.wce をフォルダの隣に作る
+ * Packs a folder into a .wce. Returns { file, id, version, files, sha256, size }.
+ * If out is a folder, writes <id>-<version>.wce in it; if it ends in .wce, uses that name;
+ * if it is omitted, writes <folder name>.wce next to the folder
  */
 export function packDir(srcPath, { out = null, expectVersion = null } = {}) {
   const src = resolve(srcPath)
   const manifestPath = join(src, 'manifest.json')
-  if (!existsSync(manifestPath)) throw new Error(`manifest.json がありません: ${src}`)
+  if (!existsSync(manifestPath)) throw new Error(`manifest.json not found: ${src}`)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  if (!manifest.id || !manifest.version) throw new Error('manifest.json に id と version が必要です')
+  if (!manifest.id || !manifest.version) throw new Error('manifest.json needs both "id" and "version"')
   if (expectVersion !== null && String(expectVersion).replace(/^v/, '') !== manifest.version) {
-    throw new Error(`manifest.json の version（${manifest.version}）が、期待した版（${expectVersion}）と違います`)
+    throw new Error(`manifest.json's version (${manifest.version}) does not match the expected version (${expectVersion})`)
   }
   const files = collectFiles(src)
-  if (!files.includes('manifest.json')) throw new Error('manifest.json が対象から外れています（.wceignore を確かめてください）')
+  if (!files.includes('manifest.json')) throw new Error('manifest.json is excluded from the package (check .wceignore)')
 
   let file
   if (!out) file = join(dirname(src), `${basename(src)}.wce`)
@@ -132,19 +135,19 @@ function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--out') opts.out = argv[++i]
     else if (argv[i] === '--expect-version') opts.expectVersion = argv[++i]
-    else if (argv[i].startsWith('--')) throw new Error(`不明な引数: ${argv[i]}`)
+    else if (argv[i].startsWith('--')) throw new Error(`Unknown option: ${argv[i]}`)
     else dir = argv[i]
   }
   const r = packDir(dir, opts)
   console.log(`packed: ${r.file.replaceAll('\\', '/')} (${r.files} files, ${r.size} bytes)`)
   console.log(`sha256: ${r.sha256}`)
-  // GitHub Actions の中では、後のステップが使えるように結果を出力に書く
+  // Inside GitHub Actions, write the results as step outputs for later steps
   if (process.env.GITHUB_OUTPUT) {
     writeFileSync(process.env.GITHUB_OUTPUT, `file=${r.file}\nid=${r.id}\nversion=${r.version}\nsha256=${r.sha256}\n`, { flag: 'a' })
   }
 }
 
-// import されたとき（本体の pack-ext.mjs から使うとき）は実行しない
+// Only run when executed directly (not when imported, as WhiteCanvas's own pack-ext.mjs does)
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     main(process.argv.slice(2))
