@@ -1,0 +1,60 @@
+# Builds the .wce and publishes it as a GitHub Release when you push a version tag.
+#
+#   1. Bump "version" in manifest.json and commit.
+#   2. Tag that commit as v<version> (for example v1.2.0) and push the tag.
+#
+# The WhiteCanvas extension index picks up new releases from registered repositories on its own,
+# so there is nothing else to do after the release is created.
+#
+# Actions are pinned to a commit instead of a tag, because a tag can be moved after the fact.
+# When you update one, take the commit from the action's official release and change the version comment with it.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (for example v1.2.0). It must already exist.'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # Fails when manifest.json's version does not match the tag, so a release never carries a mislabeled file.
+      - name: Pack
+        id: pack
+        run: node .github/scripts/pack-wce.mjs . --out dist --expect-version "$TAG"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.pack.outputs.file }}
+          SHA256: ${{ steps.pack.outputs.sha256 }}
+        run: |
+          NAME=$(node -p "require('./manifest.json').name || require('./manifest.json').id")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" --verify-tag --title "$NAME ${TAG#v}" --notes "sha256: \`$SHA256\`"
+          fi

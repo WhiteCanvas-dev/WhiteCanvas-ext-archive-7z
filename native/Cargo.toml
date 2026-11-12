@@ -1,0 +1,22 @@
+[package]
+name = "archive-7z-native"
+version = "0.1.0"
+edition = "2021"
+
+# WhiteCanvas 本体（src-tauri）のワークスペースとは独立したバイナリ。
+# ビルド後の出力（target/release/archive-7z-native.exe）を
+# ../bin/windows/plugin.exe にコピーして Extension に同梱する。
+
+[[bin]]
+name = "archive-7z-native"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sevenz-rust2 = "0.21"
+base64 = "0.22"
+
+[profile.release]
+opt-level = "s"
+strip = true

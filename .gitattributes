@@ -1,0 +1,11 @@
+# Keep text files as LF on every platform, so the packed .wce is byte-for-byte the same wherever it is built.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.exe binary
+*.dll binary
+*.wce binary
