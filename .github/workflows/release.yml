@@ -3,6 +3,9 @@
 #   1. Bump "version" in manifest.json and commit.
 #   2. Tag that commit as v<version> (for example v1.2.0) and push the tag.
 #
+# Running it by hand (Run workflow) with an existing tag finishes a Release that has no .wce yet.
+# It never replaces a .wce that is already published: to change what you ship, release a new version.
+#
 # The WhiteCanvas extension index picks up new releases from registered repositories on its own,
 # so there is nothing else to do after the release is created.
 #
@@ -54,7 +57,13 @@ jobs:
         run: |
           NAME=$(node -p "require('./manifest.json').name || require('./manifest.json').id")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$FILE" --clobber
+            # Never replace a .wce that is already published. Users who installed this version would keep
+            # the old contents while new installs get the new ones, under the same version number.
+            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qi '\.wce$'; then
+              echo "::error::Release $TAG already has a .wce. To publish changes, bump \"version\" in manifest.json and push a new tag."
+              exit 1
+            fi
+            gh release upload "$TAG" "$FILE"
           else
             gh release create "$TAG" "$FILE" --verify-tag --title "$NAME ${TAG#v}" --notes "sha256: \`$SHA256\`"
           fi
