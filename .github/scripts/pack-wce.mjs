@@ -16,6 +16,9 @@
  *
  * This file is self-contained. Copy it as is into your repository as .github/scripts/pack-wce.mjs.
  *
+ * SPDX-License-Identifier: MIT-0
+ * Use, change, and share it freely, with no need to keep this notice or credit WhiteCanvas.
+ *
  * Left out of the .wce:
  *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore (at any depth)
  *   - *.wce (earlier builds)

@@ -6,6 +6,9 @@
 # Running it by hand (Run workflow) with an existing tag finishes a Release that has no .wce yet.
 # It never replaces a .wce that is already published: to change what you ship, release a new version.
 #
+# SPDX-License-Identifier: MIT-0
+# (use, change, and share it freely, with no need to keep this notice or credit WhiteCanvas)
+#
 # The WhiteCanvas extension index picks up new releases from registered repositories on its own,
 # so there is nothing else to do after the release is created.
 #
