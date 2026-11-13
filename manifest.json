@@ -3,7 +3,7 @@
   "name": "7Z/CB7 アーカイブハンドラ",
   "description": "7Z・CB7 書庫をバーチャル展開して内部の画像・動画ファイルをライブラリに登録します。Native Runtime で動作します。",
   "author": "WhiteCanvas Dev",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "0.1.0",
   "type": "plugin",
   "runtime": "native",
