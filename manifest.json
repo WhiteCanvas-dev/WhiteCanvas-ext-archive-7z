@@ -1,9 +1,12 @@
 {
   "id": "archive-7z",
   "name": "7Z/CB7 アーカイブハンドラ",
+  "nameKey": "archive7z.manifest.name",
   "description": "7Z・CB7 書庫をバーチャル展開して内部の画像・動画ファイルをライブラリに登録します。Native Runtime で動作します。",
+  "descriptionKey": "archive7z.manifest.description",
+  "locales": { "ja": "locales/ja.json", "en": "locales/en.json" },
   "author": "WhiteCanvas Dev",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "minAppVersion": "0.1.0",
   "type": "plugin",
   "runtime": "native",

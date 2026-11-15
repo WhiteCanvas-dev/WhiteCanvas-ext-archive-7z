@@ -1,0 +1,4 @@
+{
+  "archive7z.manifest.name": "7Z/CB7 アーカイブハンドラ",
+  "archive7z.manifest.description": "7Z・CB7 書庫をバーチャル展開して内部の画像・動画ファイルをライブラリに登録します。Native Runtime で動作します。"
+}
