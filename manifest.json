@@ -6,7 +6,7 @@
   "descriptionKey": "archive7z.manifest.description",
   "locales": { "ja": "locales/ja.json", "en": "locales/en.json" },
   "author": "WhiteCanvas Dev",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "minAppVersion": "0.1.0",
   "type": "plugin",
   "runtime": "native",
