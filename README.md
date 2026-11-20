@@ -9,7 +9,7 @@ Lets WhiteCanvas handle 7Z and CB7 archives the same way as ZIP. The images and 
 - Adds `.7z` and `.cb7` files to your library as archives
 - Makes a cover thumbnail from the archive
 - Lets you read the archive in the viewer without expanding it
-- Virtually expands the archive: the images (`jpg` `jpeg` `png` `gif` `webp` `bmp` `tiff`) and videos (`mp4` `mov` `avi` `mkv` `webm`) inside become separate items
+- Virtually expands the archive: the images (`jpg` `jpeg` `png` `gif` `webp` `bmp` `tiff` `avif`) and videos (`mp4` `mov` `avi` `mkv` `webm`) inside become separate items
 
 ## How to use
 

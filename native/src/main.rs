@@ -100,7 +100,7 @@ struct ArchiveEntryOut {
     has_video: bool,
 }
 
-const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff"];
+const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff", "avif"];
 const VIDEO_EXTS: &[&str] = &["mp4", "mov", "avi", "mkv", "webm"];
 
 fn classify(entry_path: &str) -> Option<&'static str> {
