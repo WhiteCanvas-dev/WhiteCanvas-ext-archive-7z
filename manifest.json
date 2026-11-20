@@ -6,13 +6,16 @@
   "descriptionKey": "archive7z.manifest.description",
   "locales": { "ja": "locales/ja.json", "en": "locales/en.json" },
   "author": "WhiteCanvas Dev",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "minAppVersion": "0.1.0",
   "type": "plugin",
   "runtime": "native",
   "permissions": ["archive:read", "media:read", "fs:cache"],
   "nativeEntry": {
     "windows": "bin/windows/plugin.exe"
+  },
+  "fileSignatures": {
+    "archive": ["377ABCAF271C"]
   },
   "fileTypes": {
     "archive": ["7z", "cb7"]
