@@ -118,11 +118,39 @@ fn classify(entry_path: &str) -> Option<&'static str> {
     }
 }
 
+/// パスワード付きの書庫のときに返すエラー。本体はこの語で「パスワード付き」と見分ける（T256。zip・rar も同じ語）
+const PASSWORD_REQUIRED: &str = "password_required";
+
+/// ライブラリのエラーを返す文にする。パスワードが要る（名前まで隠した書庫を開いた・暗号化された中身を読んだ）なら password_required
+fn error_text(e: sevenz_rust2::Error) -> String {
+    match e {
+        sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => PASSWORD_REQUIRED.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// 中身が暗号化されたブロック（AES）があるか。名前を隠していない書庫は一覧は読めるが、中身は読めない
+fn has_encrypted_block(archive: &sevenz_rust2::Archive) -> bool {
+    archive.blocks.iter().any(|b| {
+        b.coders.iter().any(|c| c.encoder_method_id() == sevenz_rust2::EncoderMethod::ID_AES256_SHA256)
+    })
+}
+
 fn handle_list_entries(params: &Value) -> Result<Value, String> {
     let path = params.get("path").and_then(|v| v.as_str()).ok_or("path が必要です")?;
+    list_entries(path)
+}
+
+fn list_entries(path: &str) -> Result<Value, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    // 名前まで隠した書庫は、空のパスワードでは開けない（PasswordRequired）
     let archive = sevenz_rust2::Archive::read(&mut std::io::BufReader::new(file), &sevenz_rust2::Password::empty())
-        .map_err(|e| e.to_string())?;
+        .map_err(error_text)?;
+    // 名前を隠していない書庫は一覧は読めるが、中身を読もうとして失敗する。展開した子がどれもサムネイルを作れなくなるので、
+    // zip と同じく書庫ごと断る（T256）
+    if has_encrypted_block(&archive) {
+        return Err(PASSWORD_REQUIRED.to_string());
+    }
 
     let mut out = Vec::new();
     for entry in &archive.files {
@@ -152,10 +180,59 @@ fn handle_read_entry(params: &Value) -> Result<Value, String> {
 
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut reader = sevenz_rust2::ArchiveReader::new(std::io::BufReader::new(file), sevenz_rust2::Password::empty())
-        .map_err(|e| e.to_string())?;
-    let bytes = reader.read_file(entry_path).map_err(|e| e.to_string())?;
+        .map_err(error_text)?;
+    let bytes = reader.read_file(entry_path).map_err(error_text)?;
 
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(Value::String(b64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 試験用の 7z を書く。password が Some なら中身を AES で暗号化し、encrypt_header なら名前も隠す
+    fn write_7z(name: &str, password: Option<&str>, encrypt_header: bool) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("wc-7z-test-{}-{}", std::process::id(), name));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{name}.7z"));
+        let file = std::fs::File::create(&path).unwrap();
+        let mut w = sevenz_rust2::ArchiveWriter::new(file).unwrap();
+        if let Some(pw) = password {
+            w.set_content_methods(vec![
+                sevenz_rust2::encoder_options::AesEncoderOptions::new(sevenz_rust2::Password::new(pw)).into(),
+                sevenz_rust2::EncoderMethod::LZMA2.into(),
+            ]);
+            w.set_encrypt_header(encrypt_header);
+        }
+        let data: &[u8] = b"not really a png, only the name matters for listing";
+        w.push_archive_entry(sevenz_rust2::ArchiveEntry::new_file("page001.png"), Some(data)).unwrap();
+        w.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn plain_archive_is_listed() {
+        let p = write_7z("plain", None, false);
+        let v = list_entries(p.to_str().unwrap()).unwrap();
+        assert_eq!(v.as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+    /// 中身だけ暗号化（名前は見える）: 一覧は読めるが、書庫ごと password_required で断る
+    #[test]
+    fn encrypted_content_is_password_required() {
+        let p = write_7z("content", Some("pw"), false);
+        assert_eq!(list_entries(p.to_str().unwrap()).unwrap_err(), PASSWORD_REQUIRED);
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+    /// 名前まで隠した書庫: 開く段階で password_required
+    #[test]
+    fn encrypted_header_is_password_required() {
+        let p = write_7z("header", Some("pw"), true);
+        assert_eq!(list_entries(p.to_str().unwrap()).unwrap_err(), PASSWORD_REQUIRED);
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
 }

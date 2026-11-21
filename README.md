@@ -21,7 +21,7 @@ Lets WhiteCanvas handle 7Z and CB7 archives the same way as ZIP. The images and 
 - This extension includes an executable (`plugin.exe`) that runs as a separate process. It runs on Windows only.
 - Restart WhiteCanvas after installing it. Files with these extensions are recognized from the next launch. If 7Z files already in a source don't appear, rescan the source.
 - The "Virtual expand..." menu and automatic expansion come from the core ZIP/CBZ archive handler (`archive-zip`). Keep it enabled.
-- Password-protected archives are not supported.
+- Password-protected archives can't be read (entering a password is not supported). They are not treated as errors: the list shows "Password protected", and you can find them with `thumb:encrypted` in search.
 - The archive file itself is left unchanged.
 - This extension is not bundled with WhiteCanvas. Install it from Browse in the Extension panel.
 
