@@ -19,26 +19,89 @@
  * SPDX-License-Identifier: MIT-0
  * Use, change, and share it freely, with no need to keep this notice or credit WhiteCanvas.
  *
+ * Large files kept out of Git (.wcefetch.json):
+ *   A file too large for the repository (a bundled library, a model) can be downloaded when packing instead.
+ *   Put .wcefetch.json at the top of the folder:
+ *     { "files": [ { "path": "bin/windows/big.dll", "url": "https://…/big.dll", "sha256": "<64 hex digits>" } ] }
+ *   Before packing, each file is checked against its sha256. A file that is missing or different is downloaded
+ *   from url (with curl) and checked again; packing fails if it still does not match. A file that is already
+ *   there with the right sha256 is used as is, so packing works offline once you have it.
+ *   Add the path to .gitignore so the file is not committed.
+ *
  * Left out of the .wce:
- *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore (at any depth)
+ *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore, .wcefetch.json (at any depth)
  *   - *.wce (earlier builds)
  *   - Names listed in .wceignore at the top of the folder (one per line, # for comments;
  *     any folder or file with a matching name, at any depth)
  */
 
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
 // Build output, Git and CI settings are not part of an extension
-const DEFAULT_EXCLUDE = new Set(['target', 'node_modules', '.git', '.github', '.gitattributes', '.gitignore', '.wceignore'])
+const DEFAULT_EXCLUDE = new Set(['target', 'node_modules', '.git', '.github', '.gitattributes', '.gitignore', '.wceignore', '.wcefetch.json'])
 
 function loadWceIgnore(src) {
   const path = join(src, '.wceignore')
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+}
+
+function sha256Of(file) {
+  return createHash('sha256').update(readFileSync(file)).digest('hex')
+}
+
+/**
+ * Makes sure every file listed in .wcefetch.json is in place with the right sha256, downloading the ones that
+ * are missing or different. Returns the paths it checked (relative to src). Does nothing without .wcefetch.json
+ */
+export function fetchExternalFiles(src, { log = () => {} } = {}) {
+  const configPath = join(src, '.wcefetch.json')
+  if (!existsSync(configPath)) return []
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  if (!Array.isArray(config.files)) throw new Error('.wcefetch.json needs a "files" array')
+  const done = []
+  for (const entry of config.files) {
+    const { path, url, sha256 } = entry ?? {}
+    if (typeof path !== 'string' || typeof url !== 'string' || typeof sha256 !== 'string') {
+      throw new Error('.wcefetch.json: every entry needs "path", "url" and "sha256"')
+    }
+    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`.wcefetch.json: sha256 of ${path} must be 64 lowercase hex digits`)
+    if (!url.startsWith('https://')) throw new Error(`.wcefetch.json: url of ${path} must start with https://`)
+    // The file must land inside the extension folder
+    const target = resolve(src, path)
+    if (isAbsolute(path) || !target.startsWith(resolve(src) + sep)) {
+      throw new Error(`.wcefetch.json: path must be inside the folder: ${path}`)
+    }
+    if (existsSync(target) && sha256Of(target) === sha256) {
+      done.push(path)
+      continue
+    }
+    log(`fetch: ${path} <- ${url}`)
+    mkdirSync(dirname(target), { recursive: true })
+    // Download next to the target and move it into place only after the sha256 matches,
+    // so a broken download never replaces a good file or ends up in the package
+    const tmp = `${target}.download`
+    try {
+      execFileSync('curl', ['-fL', '--retry', '3', '--silent', '--show-error', '-o', tmp, url], { stdio: ['ignore', 'ignore', 'pipe'] })
+    } catch (e) {
+      rmSync(tmp, { force: true })
+      const detail = String(e.stderr ?? e.message ?? '').trim()
+      throw new Error(`could not download ${path} from ${url}${detail ? `: ${detail}` : ''}`)
+    }
+    const got = sha256Of(tmp)
+    if (got !== sha256) {
+      rmSync(tmp, { force: true })
+      throw new Error(`sha256 of ${path} does not match .wcefetch.json (expected ${sha256}, got ${got})`)
+    }
+    renameSync(tmp, target)
+    done.push(path)
+  }
+  return done
 }
 
 /** Files to pack, as paths relative to src (separated by /), sorted by name */
@@ -118,8 +181,13 @@ export function packDir(srcPath, { out = null, expectVersion = null } = {}) {
   if (expectVersion !== null && String(expectVersion).replace(/^v/, '') !== manifest.version) {
     throw new Error(`manifest.json's version (${manifest.version}) does not match the expected version (${expectVersion})`)
   }
+  const fetched = fetchExternalFiles(src, { log: (line) => console.log(line) })
   const files = collectFiles(src)
   if (!files.includes('manifest.json')) throw new Error('manifest.json is excluded from the package (check .wceignore)')
+  for (const path of fetched) {
+    const rel = path.replaceAll('\\', '/')
+    if (!files.includes(rel)) throw new Error(`${path} is listed in .wcefetch.json but excluded from the package (check .wceignore)`)
+  }
 
   let file
   if (!out) file = join(dirname(src), `${basename(src)}.wce`)
