@@ -24,7 +24,7 @@ Lets WhiteCanvas handle 7Z and CB7 archives the same way as ZIP. The images and 
 - Password-protected archives can't be read (entering a password is not supported). They are not treated as errors: the list shows "Password protected", and you can find them with `thumb:encrypted` in search.
 - Solid archives (the 7-Zip default) can only be read by unpacking everything before a page, so the first page or a jump far ahead can take a few seconds. When you turn pages in order or thumbnails are made for a virtually expanded archive, reading continues from where the unpacking is (pages are not unpacked from the start one by one, even in archives with hundreds of pages).
 - The archive file itself is left unchanged.
-- This extension is not bundled with WhiteCanvas. Install it from Browse in the Extension panel.
+- This extension is bundled with WhiteCanvas as part of the Archive Pack (`archive-pack`) and is installed on the first launch. If you removed it, install it again from Browse in the Extension panel.
 
 ## Source
 

@@ -28,9 +28,14 @@
  *   there with the right sha256 is used as is, so packing works offline once you have it.
  *   Add the path to .gitignore so the file is not committed.
  *
+ * Bundle packs ("type": "bundle"):
+ *   A bundle pack is a .wce that carries other .wce files and installs them together. List them in manifest.json
+ *   as "bundles": [ { "file": "bundles/a.wce" }, … ] and put the files at those paths. They are packed as they are;
+ *   packing fails if one is missing. A bundle pack cannot contain another bundle pack.
+ *
  * Left out of the .wce:
  *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore, .wcefetch.json (at any depth)
- *   - *.wce (earlier builds)
+ *   - *.wce (earlier builds), except the files a bundle pack lists in "bundles"
  *   - Names listed in .wceignore at the top of the folder (one per line, # for comments;
  *     any folder or file with a matching name, at any depth)
  */
@@ -104,16 +109,42 @@ export function fetchExternalFiles(src, { log = () => {} } = {}) {
   return done
 }
 
-/** Files to pack, as paths relative to src (separated by /), sorted by name */
-export function collectFiles(src) {
+/**
+ * The .wce files a bundle pack carries: the "file" of each entry in manifest.bundles, as paths relative to the
+ * folder (separated by /). Empty for anything that is not a bundle pack
+ */
+export function bundledWceFiles(manifest) {
+  if (manifest?.type !== 'bundle') return []
+  if (!Array.isArray(manifest.bundles) || manifest.bundles.length === 0) {
+    throw new Error('a bundle pack needs "bundles": [ { "file": "bundles/<name>.wce" }, … ] in manifest.json')
+  }
+  return manifest.bundles.map((b) => {
+    const file = typeof b?.file === 'string' ? b.file.replaceAll('\\', '/').replace(/^\.\//, '') : ''
+    const bad = !file.toLowerCase().endsWith('.wce') || file.startsWith('/') || file.includes(':') || file.split('/').some((s) => s === '' || s === '.' || s === '..')
+    if (bad) throw new Error(`bundles: "file" must be a relative path to a .wce inside the folder: ${JSON.stringify(b?.file)}`)
+    return file
+  })
+}
+
+/**
+ * Files to pack, as paths relative to src (separated by /), sorted by name.
+ * keepWce lists the .wce files to include (the ones a bundle pack carries); every other .wce is left out
+ */
+export function collectFiles(src, keepWce = []) {
   const excludes = new Set([...DEFAULT_EXCLUDE, ...loadWceIgnore(src)])
+  const keep = new Set(keepWce)
   const out = []
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
-      if (excludes.has(name) || name.endsWith('.wce')) continue
+      if (excludes.has(name)) continue
       const full = join(dir, name)
-      if (statSync(full).isDirectory()) walk(full)
-      else out.push(relative(src, full).replaceAll('\\', '/'))
+      if (statSync(full).isDirectory()) {
+        walk(full)
+        continue
+      }
+      const rel = relative(src, full).replaceAll('\\', '/')
+      if (name.endsWith('.wce') && !keep.has(rel)) continue
+      out.push(rel)
     }
   }
   walk(src)
@@ -182,8 +213,12 @@ export function packDir(srcPath, { out = null, expectVersion = null } = {}) {
     throw new Error(`manifest.json's version (${manifest.version}) does not match the expected version (${expectVersion})`)
   }
   const fetched = fetchExternalFiles(src, { log: (line) => console.log(line) })
-  const files = collectFiles(src)
+  const bundled = bundledWceFiles(manifest)
+  const files = collectFiles(src, bundled)
   if (!files.includes('manifest.json')) throw new Error('manifest.json is excluded from the package (check .wceignore)')
+  for (const rel of bundled) {
+    if (!files.includes(rel)) throw new Error(`${rel} is listed in "bundles" but is not in the folder`)
+  }
   for (const path of fetched) {
     const rel = path.replaceAll('\\', '/')
     if (!files.includes(rel)) throw new Error(`${path} is listed in .wcefetch.json but excluded from the package (check .wceignore)`)
