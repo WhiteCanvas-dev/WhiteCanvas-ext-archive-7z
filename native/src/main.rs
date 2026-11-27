@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::path::Path;
 
+mod solid;
+
 fn main() {
     let stdin = io::stdin();
     // 応答の書き込みは 1 行単位で直列化する（複数スレッドから書くため）
@@ -178,10 +180,8 @@ fn handle_read_entry(params: &Value) -> Result<Value, String> {
     let path = params.get("path").and_then(|v| v.as_str()).ok_or("path が必要です")?;
     let entry_path = params.get("entryPath").and_then(|v| v.as_str()).ok_or("entryPath が必要です")?;
 
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut reader = sevenz_rust2::ArchiveReader::new(std::io::BufReader::new(file), sevenz_rust2::Password::empty())
-        .map_err(error_text)?;
-    let bytes = reader.read_file(entry_path).map_err(error_text)?;
+    // ソリッドの書庫は、展開の途中の位置を覚えて続きから読む（T217。以前は 1 枚ごとに先頭から展開し直していた）
+    let bytes = solid::read_entry(path, entry_path)?;
 
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
