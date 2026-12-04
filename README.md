@@ -1,6 +1,6 @@
 **English** | [日本語](README.ja.md)
 
-# 7Z/CB7 アーカイブハンドラ
+# 7Z/CB7 Archive Handler
 
 Lets WhiteCanvas handle 7Z and CB7 archives the same way as ZIP. The images and videos inside can be registered as individual items without extracting the archive.
 
