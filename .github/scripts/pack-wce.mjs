@@ -34,7 +34,8 @@
  *   packing fails if one is missing. A bundle pack cannot contain another bundle pack.
  *
  * Left out of the .wce:
- *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore, .wcefetch.json (at any depth)
+ *   - target, node_modules, .git, .github, .gitattributes, .gitignore, .wceignore, .wcefetch.json, AGENTS.md, CLAUDE.md
+ *     (at any depth)
  *   - *.wce (earlier builds), except the files a bundle pack lists in "bundles"
  *   - Names listed in .wceignore at the top of the folder (one per line, # for comments;
  *     any folder or file with a matching name, at any depth)
@@ -47,8 +48,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
-// Build output, Git and CI settings are not part of an extension
-const DEFAULT_EXCLUDE = new Set(['target', 'node_modules', '.git', '.github', '.gitattributes', '.gitignore', '.wceignore', '.wcefetch.json'])
+// Build output, Git and CI settings, and notes for AI coding agents are not part of an extension
+const DEFAULT_EXCLUDE = new Set([
+  'target', 'node_modules', '.git', '.github', '.gitattributes', '.gitignore', '.wceignore', '.wcefetch.json',
+  'AGENTS.md', 'CLAUDE.md',
+])
 
 function loadWceIgnore(src) {
   const path = join(src, '.wceignore')
