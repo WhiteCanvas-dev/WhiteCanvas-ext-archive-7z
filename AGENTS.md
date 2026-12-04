@@ -65,20 +65,27 @@ Never packed: `target`, `node_modules`, `.git`, `.github`, `.gitattributes`, `.g
 
 WhiteCanvas can be driven by an agent through MCP. The user sets this up once:
 
-1. In WhiteCanvas, **Settings → Profiles**: create a profile with **Create as a development profile** checked, and open it (or use **Make development profile** in Settings → MCP Server). Use a library made for testing, never the user's real one.
-2. Install and enable the **DevTools** extension (Extension → Browse).
-3. **Settings → MCP Server → Developer MCP**: turn on **Enable the developer MCP**, save, and copy the command it shows. It looks like this:
+1. In WhiteCanvas, **Settings → Profiles**: press **+ New profile**, check **Create as a development profile**, create it and open it (or use **Make development profile** in Settings → MCP Server). Use a library made for testing, never the user's real one.
+2. **Settings → MCP Server → Developer MCP**: turn on **Enable the developer MCP**, save, and press **Copy text for AI**. The user pastes that text to you.
 
-   ```bash
-   claude mcp add --transport http whitecanvas-dev http://127.0.0.1:38451/mcp/dev --header "Authorization: Bearer <token>"
-   ```
+The text has the URL, the token, and the command that registers the MCP. In Claude Code it looks like this; run it yourself:
 
-If the `whitecanvas-dev` tools are not available to you, ask the user to do the steps above. Do not try to reach the app another way.
+```bash
+claude mcp add --transport http whitecanvas-dev http://127.0.0.1:38451/mcp/dev --header "Authorization: Bearer <token>"
+```
+
+The registration belongs to the folder where it is run. Decide where the extension's folder is first; if it is somewhere else, ask the user to open you in that folder and paste the text again.
+A newly added MCP server may not be usable until the conversation is reopened. If so, tell the user to reopen it and continue afterwards.
+
+Then call `get_status` first. If it does not connect, or `profile.dev` is false, stop and tell the user (the developer MCP only answers on a development profile). If `devtools.installed` is false, offer to install the DevTools extension (the user gets a window with the same logs, a database browser and the Dev Installer; you can work without it), and call `install_devtools` only if the user agrees.
+If the `whitecanvas-dev` tools are not available and you have no such text, ask the user for the steps above. Do not try to reach the app another way (do not read its database or settings files directly).
 
 ### Developer MCP tools (`/mcp/dev`)
 
 | Tool | Use it to |
 |---|---|
+| `get_status` | App version, the open profile (name, development mark, media count), whether writes are allowed, whether DevTools is installed, and the UI control state. Call it first |
+| `install_devtools` | Install (or update) the DevTools extension from the official list. Ask the user first |
 | `reinstall_extension` | Install or reinstall this folder (absolute path to the folder with `manifest.json`) and reload it. Returns warnings (unknown permissions, missing binary) and errors (JS load / start). Run it after every change |
 | `list_extensions` / `get_extension` | See what is installed, and one extension's settings, storage keys and metadata count |
 | `get_logs` / `clear_logs` | Read hook fires (each handler's result, error and time), `app.*` calls, console output and refused calls. Pass the previous `nextSeq` as `since_seq` to read only new entries, and `extension_id` to filter |
@@ -87,7 +94,7 @@ If the `whitecanvas-dev` tools are not available to you, ask the user to do the 
 | `get_selection` / `get_media_detail` | The media the user selected in the app, and everything stored about one item |
 | `set_extension_settings`, `get_storage` / `set_storage` / `delete_storage` | Change settings (the extension gets `settings-changed`) and its `app.storage` values |
 
-Tools that change something (`reinstall_extension`, `fire_hook`, settings, storage) need **Allow writes** on in the same settings section.
+Tools that change something (`install_devtools`, `reinstall_extension`, `fire_hook`, settings, storage) need **Allow writes** on in the same settings section.
 
 ### The loop
 
@@ -100,19 +107,19 @@ Tools that change something (`reinstall_extension`, `fire_hook`, settings, stora
 
 ### Seeing and clicking the UI
 
-The developer MCP does not show the screen. To let an agent see and click the app:
+The developer MCP does not show the screen. When you need to see or click the app (checking how something looks, using the context menu), **ask the user whether to set up UI control** first: it needs an app restart, and while the port is open other programs on this PC can also control the app. If the user agrees, do it yourself:
 
-1. The user starts WhiteCanvas with remote debugging, on the development profile (it opens only there):
+1. Ask the user to close WhiteCanvas, then start it again with remote debugging on the development profile (it opens only there). The text from **Copy text for AI** has this command with the real path and profile:
 
    ```powershell
    & "<path>\white-canvas.exe" --profile "<dev profile>" --dev-remote-debug=9222
    ```
 
-2. Register a browser-automation MCP that talks to that port. **Settings → MCP Server → UI control (remote debugging)** shows these commands:
+2. Register a browser-automation MCP that talks to that port (one of these; the Chrome DevTools MCP is the default choice). If the new MCP is not usable until the conversation is reopened, tell the user. **Settings → MCP Server → UI control (remote debugging)** shows these commands:
 
    ```bash
    claude mcp add whitecanvas-ui -- cmd /c npx -y chrome-devtools-mcp@latest --browserUrl http://127.0.0.1:9222 --usageStatistics=false
    claude mcp add whitecanvas-ui -- cmd /c npx -y @playwright/mcp@latest --cdp-endpoint http://127.0.0.1:9222
    ```
 
-Each app window is a page: the main window, and the viewer (its URL has `?viewer=1`). Skins and extension pages are iframes inside the main window. With the Playwright MCP, list the tabs once before selecting one.
+Each app window is a page: the main window, and the viewer (its URL has `?viewer=1`). Skins and extension pages are iframes inside the main window. With the Playwright MCP, list the tabs once before selecting one. When you are done, tell the user they can restart the app without `--dev-remote-debug`.
